@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>model-inspection</title>
+<style>
+:root{color-scheme:dark;--back:#0a0f1e;--box:#111a30;--line:#1b2747;--field:#0b1224;--text:#dfe6f5;--dim:#8fa3cf;--blue:#4da3ff;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#2a3b66 transparent}[hidden]{display:none!important}
+body{margin:0;padding:12px 14px;height:100vh;display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:12px;background:var(--back);color:var(--text)}
+body,input,select,button{font:13px/1.45 "Segoe UI",Inter,system-ui,sans-serif;color:var(--text)}
+.box{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--box);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+h1,h2,h3{margin:0;font-size:13px;font-weight:600;color:#fff}.box>h1,.box>h2{padding:10px 14px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}h3{padding:14px 14px 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid var(--line)}.row>input[type=text],.row>input[type=search]{flex:1;min-width:150px}
+.scroll{flex:1;min-height:0;overflow:auto}.dim{color:var(--dim);font-size:12px}.note{padding:14px;color:var(--dim)}.gap{flex:1}
+#error{padding:8px 14px;color:#ff7b7b;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+input,select{background:var(--field);border:1px solid #24345c;border-radius:6px;padding:5px 8px;outline:none}input:focus,select:focus{border-color:var(--blue)}input[type=number]{width:84px}
+button{background:#1b2a50;border:1px solid #35508f;border-radius:6px;padding:5px 13px;cursor:pointer}button:hover{border-color:var(--blue)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}button.on{background:#3a7bd5;border-color:var(--blue);color:#fff;font-weight:600}
+.model{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 14px}.model b{display:block;color:#fff;overflow-wrap:anywhere}
+.model.on{background:#1b2a50;box-shadow:inset 3px 0 0 var(--blue)}
+table{border-collapse:collapse;width:100%;background:var(--field)}th,td{text-align:left;vertical-align:top;padding:7px 14px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{background:#16213f;color:var(--dim);font-size:12px;font-weight:600}.n{text-align:right;white-space:nowrap}
+table.fix{table-layout:fixed}.fix .num{width:96px;color:var(--dim)}.fix .key{width:40%}.fix .kind{width:130px}#body>table:first-child>thead th{position:sticky;top:0}
+.tok{font:13px var(--mono);color:#fff;overflow-wrap:anywhere}.tok i{font-style:normal;color:var(--blue)}.tok small{color:var(--dim);margin-left:12px}.long{white-space:pre-wrap}
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 18px;padding:14px}.sum span{display:block;color:var(--dim);font-size:12px}.sum b{color:#fff;font-weight:600;overflow-wrap:anywhere}
+pre{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}#foot{border-top:1px solid var(--line);border-bottom:0}
+@media(max-width:860px){body{height:auto;display:flex;flex-direction:column}.scroll{max-height:70vh}}
+</style></head><body>
+<section class="box"><h1>model-inspection</h1>
+<form class="row" id="add"><input type="text" id="path" placeholder="Path of a .gguf file" aria-label="Path of a .gguf file"><button>Add</button></form>
+<div class="row dim" id="job" hidden role="status"><span id="jobText" class="gap"></span><button id="stop">Stop</button></div>
+<div id="error" role="alert" hidden></div><div class="scroll" id="models"></div></section>
+<section class="box"><h2 id="name">No model yet</h2>
+<div class="note" id="empty">Add a GGUF file on the left. Only the header is read, so it takes seconds, and the model is never loaded.</div>
+<div class="row" id="tabs" hidden></div>
+<div class="row" id="find" hidden><input id="search" type="search" placeholder="Search by number or by text" aria-label="Search by number or by text"><span id="count" class="dim"></span></div>
+<div class="scroll" id="body" hidden></div>
+<div class="row" id="foot" hidden><button id="prev">Previous</button><span>Page</span><input id="page" type="number" min="1" aria-label="Page"><span id="of"></span><button id="next">Next</button><span class="gap"></span><span class="dim" id="tsv"></span></div>
+</section>
+<script>
+const $=i=>document.getElementById(i),esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+async function api(r,c){const x=await fetch('/api/'+r,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c||{})}),j=await x.json();if(!x.ok)throw new Error(j.error||'error');return j}
+const TABS=[['card','Card'],['chat_template','Chat template'],['vocabulary','Vocabulary'],['special_tokens','Special tokens'],['merges','Merge rules'],['tensors','Tensors'],['neighbors','Token neighbors'],['compare','Compare']];
+let S=null,sel=localStorage.getItem('mi_model'),tab=localStorage.getItem('mi_tab'),shown='',page=1,turn=0,timer=0,typing=0,other='',said='';
+if(!TABS.some(t=>t[0]==tab))tab='card';
+$('tabs').innerHTML=TABS.map(t=>'<button data-t="'+t[0]+'">'+t[1]+'</button>').join('');
+const now=()=>S&&S.models.find(m=>m.id==sel),fail=x=>{$('error').hidden=!x;$('error').textContent=x||''},count=x=>Number(x).toLocaleString('en-US');
+// spaces, line breaks and characters that do not show are written out in blue, so " download" and "download" do not look the same
+const SIGN={' ':'␣','\n':'\\n','\r':'\\r','\t':'\\t'};
+const vis=x=>[...x].map(c=>SIGN[c]||/[\p{C}\p{Z}]/u.test(c)?'<i>'+(SIGN[c]||'\\u{'+c.codePointAt(0).toString(16).toUpperCase()+'}')+'</i>':esc(c)).join('');
+const tok=(x,stored)=>'<span class="tok" title="'+esc(stored)+'">'+vis(x)+(x.includes('\ufffd')?'<small>'+esc(stored)+'</small>':'')+'</span>';
+const size=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':(b/1e3).toFixed(1)+' KB',note=x=>'<div class="note">'+x+'</div>';
+// a column name may carry its class: "num:Number"
+const table=(cls,head,rows)=>'<table class="'+cls+'"><thead><tr>'+head.map(h=>{const[c,t]=h.includes(':')?h.split(':'):['',h];return'<th class="'+c+'">'+t+'</th>'}).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>';
+const val=x=>x===null?'<span class="dim">not there</span>':x&&x.letters?'<span class="dim">text of '+count(x.letters)+' letters</span>':x&&x.items?'<span class="dim">list of '+count(x.items)+' items</span>':'<span class="long">'+esc(Array.isArray(x)?x.join(', '):x)+'</span>';
+
+async function state(){clearTimeout(timer);let s;try{s=await api('state')}catch(e){fail(e.message);timer=setTimeout(state,4000);return}
+ const j=s.job,was=S&&S.job.running;S=s;if(was&&!j.running){if(j.model)sel=j.model;if(tab=='compare')shown=''}if(!now())sel=(s.models[0]||{}).id;
+ $('job').hidden=!j.running;$('jobText').textContent={add:'Reading ',neighbors:'Looking for neighbors in ',compare:'Comparing '}[j.task]+j.what+(j.of?', tensor '+(j.done+1)+' of '+j.of:'');
+ if(j.error!=said){said=j.error;fail(said)}
+ const h=s.models.map(m=>'<button class="model'+(m.id==sel?' on':'')+'" data-id="'+esc(m.id)+'"><b>'+esc(m.id)+'</b><span class="dim">'+count(m.tokens)+' tokens · '+count(m.tensors)+' tensors'+(m.state=='ok'?'':' · file '+m.state)+'</span></button>').join('');
+ if($('models').dataset.h!=h){$('models').dataset.h=h;$('models').innerHTML=h}show();timer=setTimeout(state,j.running?700:5000)}
+
+function show(){const m=now(),long=tab=='vocabulary'||tab=='merges';$('empty').hidden=!!m;$('tabs').hidden=$('body').hidden=!m;if(m)$('name').textContent=m.id;if(!m||!long)$('find').hidden=$('foot').hidden=true;
+ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));if(!m)return;
+ const k=[m.id,m.when,tab].join();if(shown==k)return;shown=k;$('body').innerHTML='';if(PANEL[tab]){turn++;PANEL[tab]()}else long?list(1):part()}
+async function part(){const v=++turn;let d;try{d=(await api('part',{model:sel,part:tab})).data}catch(e){if(v==turn)fail(e.message);return}if(v==turn){$('body').innerHTML=DRAW[tab](d);$('body').scrollTop=0}}
+const DRAW={
+card:d=>'<div class="sum">'+d.summary.map(([r,x])=>'<div><span>'+esc(r)+'</span><b>'+esc(x)+'</b></div>').join('')+'</div><h3>All keys in the file</h3>'+table('fix',['key:Key','Value','kind:Type'],d.keys.map(x=>'<tr><td><span class="tok">'+esc(x.key)+'</span></td><td>'+val('value'in x?x.value:'letters'in x?{letters:x.letters}:{items:x.items})+'</td><td class="dim">'+esc(x.type.replace('list of ','[] '))+'</td></tr>')),
+chat_template:d=>Object.entries(d).map(([k,x],i,a)=>(a.length>1?'<h3>'+esc(k)+'</h3>':'')+'<pre>'+esc(x)+'</pre>').join('')||note('The file has no chat template.'),
+special_tokens:d=>d.length?table('fix',['num:Number','Token','kind:Type','Role'],d.map(([n,c,x,k,rs])=>'<tr><td class="num">'+n+'</td><td>'+tok(x,c)+'</td><td>'+esc(k)+'</td><td>'+rs.map(r=>'<div>'+esc(r)+'</div>').join('')+'</td></tr>')):note('No special token in this file.'),
+tensors:d=>{const sum=i=>d.types.reduce((a,x)=>a+x[i],0);return'<h3>Total per type</h3>'+table('',['Type','n:Tensors','n:Numbers','n:Size'],[...d.types,['Total',sum(1),sum(2),sum(3)]].map(x=>'<tr><td>'+esc(x[0])+'</td><td class="n">'+count(x[1])+'</td><td class="n">'+count(x[2])+'</td><td class="n">'+size(x[3])+'</td></tr>'))+
+ '<h3>All tensors</h3>'+table('',['Name','Shape','Type','n:Size'],d.tensors.map(x=>'<tr><td><span class="tok">'+esc(x[0])+'</span></td><td>'+x[1].join(' × ')+'</td><td>'+esc(x[2])+'</td><td class="n">'+size(x[3])+'</td></tr>'))}};
+const pct=x=>x===null?'':x==0?'0%':x<.01?'&lt; 0.01%':x.toFixed(2)+'%';
+const PANEL={
+neighbors(){$('body').innerHTML='<div class="row"><input type="text" id="word" placeholder="Number or exact token" aria-label="Number or exact token"><button data-go="neighbors">Find neighbors</button></div><div id="out">'+note('Shows the tokens with the most similar vector in the input table of the model. Each search reads the whole table from disk.')+'</div>'},
+async compare(){const os=S.models.filter(m=>m.id!=sel);if(!os.some(m=>m.id==other))other=(os[0]||{}).id;if(!other){$('body').innerHTML=note('Add another model to compare.');return}
+ $('body').innerHTML='<div class="row"><span>Compare with</span><select id="other" aria-label="Compare with">'+os.map(m=>'<option'+(m.id==other?' selected':'')+'>'+esc(m.id)+'</option>').join('')+'</select><button data-go="compare"'+(S.job.running?' disabled':'')+'>Compare</button><span class="dim">Reads both files in full.</span></div><div id="out"></div>';
+ $('other').onchange=()=>{other=$('other').value;turn++;PANEL.compare()};const v=turn;let d;try{d=(await api('comparison',{model:sel,other})).data}catch(e){if(v==turn)fail(e.message);return}if(v==turn)$('out').innerHTML=d?compared(d):note('These two have not been compared yet.')}};
+const compared=d=>'<div class="sum">'+Object.entries(d.summary).map(([s,n])=>'<div><span>'+s+'</span><b>'+count(n)+'</b></div>').join('')+'</div><h3>Tensors</h3>'+
+ table('',['Name','Status','n:Difference','First','Second'],d.items.map(x=>'<tr><td><span class="tok">'+esc(x[0])+'</span></td><td>'+x[1]+'</td><td class="n">'+pct(x[2])+'</td><td>'+esc(x[3])+'</td><td>'+esc(x[4])+'</td></tr>'))+
+ '<h3>Card</h3>'+(d.card.length?table('fix',['Key','First','Second'],d.card.map(x=>'<tr><td><span class="tok">'+esc(x[0])+'</span></td><td>'+val(x[1])+'</td><td>'+val(x[2])+'</td></tr>')):note('All equal.'))+
+ '<h3>Chat template</h3>'+(d.chat?'<pre>'+esc(d.chat)+'</pre>':note('All equal.'))+
+ '<h3>Vocabulary</h3>'+(d.tokens.total?note(count(d.tokens.total)+' tokens differ'+(d.tokens.total>d.tokens.items.length?', first '+d.tokens.items.length+' shown':''))+table('fix',['num:Number','First','Second'],d.tokens.items.map(x=>'<tr><td class="num">'+x[0]+'</td>'+[1,2].map(i=>'<td>'+(x[i]?tok(x[i][1],x[i][0]):val(null))+'</td>').join('')+'</tr>')):note('All equal.'))+
+ '<h3>Merge rules</h3>'+note(d.merges?count(d.merges)+' rules differ':'All equal.');
+const GO={
+async neighbors(){const v=++turn;fail('');$('out').innerHTML=note('Reading...');let d;try{d=await api('neighbors',{model:sel,token:$('word').value})}catch(e){if(v==turn){fail(e.message);$('out').innerHTML=''}return}
+ if(v==turn)$('out').innerHTML='<div class="row"><span>Closest to</span>'+tok(d.token[2],d.token[1])+'<span class="dim">number '+d.token[0]+'</span><span class="gap"></span><span class="dim">'+d.gb+' GB read in '+d.seconds+' s</span></div>'+table('fix',['num:Number','Token','kind:Type','n:Similarity'],d.items.map(x=>'<tr><td class="num">'+x[0]+'</td><td>'+tok(x[2],x[1])+'</td><td>'+esc(x[3])+'</td><td class="n">'+x[4].toFixed(3)+'</td></tr>'))},
+async compare(){fail('');try{await api('compare',{model:sel,other})}catch(e){fail(e.message)}state()}};
+async function list(p){const v=++turn,m=now(),voc=tab=='vocabulary';let r;if(!m[voc?'tokens':'merges']){$('find').hidden=$('foot').hidden=true;$('body').innerHTML=note(voc?'This file has no vocabulary.':'This model does not use merge rules: its tokenizer is of another type.');return}
+ try{r=await api('list',{model:sel,part:tab,search:$('search').value,page:p})}catch(e){if(v==turn)fail(e.message);return}if(v!=turn)return;
+ $('find').hidden=$('foot').hidden=false;page=r.page;$('count').textContent=($('search').value?count(r.found)+' of ':'')+count(r.total)+(voc?' tokens':' rules');
+ $('body').innerHTML=!r.items.length?note('Nothing found.'):voc?table('fix',['num:Number','Token','kind:Type'],r.items.map(([n,c,x,k])=>'<tr><td class="num">'+n+'</td><td>'+tok(x,c)+'</td><td>'+esc(k)+'</td></tr>')):table('fix',['num:Number','First','Second','Become'],r.items.map(([n,a,b,j,c])=>'<tr><td class="num">'+n+'</td><td>'+tok(a,c)+'</td><td>'+tok(b,c)+'</td><td>'+tok(j,c)+'</td></tr>'));
+ $('tsv').textContent='As text: models/'+sel+'/'+tab+'.tsv';$('page').value=page;$('page').max=r.pages;$('of').textContent='of '+count(r.pages);$('prev').disabled=page<=1;$('next').disabled=page>=r.pages;$('body').scrollTop=0}
+$('add').onsubmit=async e=>{e.preventDefault();fail('');said='';try{await api('add',{path:$('path').value});$('path').value=''}catch(x){fail(x.message)}state()};
+$('models').onclick=e=>{const b=e.target.closest('.model');if(!b)return;sel=b.dataset.id;localStorage.setItem('mi_model',sel);$('search').value='';fail('');document.querySelectorAll('.model').forEach(x=>x.classList.toggle('on',x==b));$('models').dataset.h='';show()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;localStorage.setItem('mi_tab',tab);$('search').value='';fail('');show()};
+$('body').onclick=e=>{const b=e.target.closest('button[data-go]');if(b)GO[b.dataset.go]()};
+$('body').onkeydown=e=>{if(e.key=='Enter'&&e.target.id=='word')GO.neighbors()};
+$('search').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>list(1),250)};$('prev').onclick=()=>list(page-1);$('next').onclick=()=>list(page+1);$('page').onchange=()=>list(+$('page').value||1);
+$('stop').onclick=()=>api('stop').catch(e=>fail(e.message));state();
+</script></body></html>
