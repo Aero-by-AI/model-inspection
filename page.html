@@ -26,7 +26,7 @@ pre{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);white-space:pre-wrap;
 <section class="box"><h1>model-inspection</h1>
 <form class="row" id="add"><input type="text" id="path" placeholder="Path of a .gguf file" aria-label="Path of a .gguf file"><button>Add</button></form>
 <div class="row dim" id="job" hidden role="status"><span id="jobText" class="gap"></span><button id="stop">Stop</button></div>
-<div id="error" role="alert" hidden></div><div class="scroll" id="models"></div></section>
+<div id="error" role="alert" hidden></div><div class="scroll" id="models"></div><div class="foot"><button type="button" id="aboutOpen">About</button></div></section>
 <section class="box"><h2 id="name">No model yet</h2>
 <div class="note" id="empty">Add a GGUF file on the left. Only the header is read, so it takes seconds, and the model is never loaded.</div>
 <div class="row" id="tabs" hidden></div>
@@ -96,4 +96,18 @@ $('body').onclick=e=>{const b=e.target.closest('button[data-go]');if(b)GO[b.data
 $('body').onkeydown=e=>{if(e.key=='Enter'&&e.target.id=='word')GO.neighbors()};
 $('search').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>list(1),250)};$('prev').onclick=()=>list(page-1);$('next').onclick=()=>list(page+1);$('page').onchange=()=>list(+$('page').value||1);
 $('stop').onclick=()=>api('stop').catch(e=>fail(e.message));state();
-</script></body></html>
+</script><!-- ABOUT --><style>
+a{color:var(--blue)}.foot{padding:9px 14px;border-top:1px solid var(--line)}
+#about{width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:0;background:var(--box);color:var(--text);border:1px solid var(--line);border-radius:10px;overflow:auto;white-space:normal}#about::backdrop{background:#000a}
+#about h2,#about h3{margin:0;padding:14px;font-size:13px;font-weight:600;color:#fff}#about h2{border-bottom:1px solid var(--line)}#about h3{border-top:1px solid var(--line);padding-bottom:0}#about p{margin:0;padding:12px 14px 0}
+#about dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:0;padding:12px 14px 14px}#about dt{color:var(--dim);white-space:nowrap}#about dd{margin:0;overflow-wrap:anywhere}
+#about form{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:9px 14px;border-top:1px solid var(--line)}
+</style>
+<dialog id="about" aria-labelledby="aboutName"><h2 id="aboutName">model-inspection</h2>
+<p>Everything a GGUF file says about a model.</p>
+<dl><dt>Made by</dt><dd><a href="https://github.com/Aero-by-AI" target="_blank" rel="noopener">Aero-by-AI</a></dd><dt>GitHub</dt><dd><a href="https://github.com/Aero-by-AI/model-inspection" target="_blank" rel="noopener">Aero-by-AI/model-inspection</a></dd><dt>License</dt><dd>MIT</dd></dl>
+<h3>Updates</h3>
+<dl><dt>27 Dec 2026</dt><dd>License changed to MIT.</dd><dt>26 Dec 2026</dt><dd>First public version.</dd></dl>
+<form method="dialog"><a href="https://github.com/Aero-by-AI/model-inspection/commits/main" target="_blank" rel="noopener">All updates</a><button>Close</button></form></dialog>
+<script>document.getElementById('aboutOpen').onclick=()=>document.getElementById('about').showModal()</script><!-- /ABOUT -->
+</body></html>
