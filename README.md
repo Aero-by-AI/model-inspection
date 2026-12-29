@@ -102,9 +102,9 @@ Creates tiny models on the spot and checks each part, the comparison, damaged fi
 
 ## Credits
 
-### Made by Aero-by-AI
+### Made by Josué Iñaki Pico (Aero-by-AI)
 
-**model-inspection** is created and maintained by [Aero-by-AI](https://github.com/Aero-by-AI). These parts are our own work:
+**model-inspection** is created and maintained by [Josué Iñaki Pico (Aero-by-AI)](https://github.com/Aero-by-AI). These parts are our own work:
 
 | Tool | What it does |
 | --- | --- |
@@ -116,7 +116,7 @@ Creates tiny models on the spot and checks each part, the comparison, damaged fi
 
 ### The idea behind these tools
 
-Editing the weights of a model in real time, directly in GPU memory while it runs, is the idea by Aero-by-AI that started all of this. It became [live-weights](https://github.com/Aero-by-AI/live-weights). Other ideas of ours in that project, with the name each one has there:
+Editing the weights of a model in real time, directly in GPU memory while it runs, is the idea by Josué Iñaki Pico (Aero-by-AI) that started all of this. It became [live-weights](https://github.com/Aero-by-AI/live-weights). Other ideas of ours in that project, with the name each one has there:
 
 - **Partial load:** send layers from VRAM to RAM and back while the model stays loaded, or start the engine from a skeleton, a copy of the model that is almost empty, and pull in only the weights you want.
 - **Agent sandbox:** a closed place where the model studies and edits its own weights.
@@ -147,7 +147,7 @@ The code is our own; no third-party file was copied.
 | Cosine between token vectors | a known technique | |
 | The model in the examples | [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) by Qwen, converted to GGUF | Apache-2.0 |
 
-## Other tools by Aero-by-AI
+## Other tools by Josué Iñaki Pico (Aero-by-AI)
 
 - [live-weights](https://github.com/Aero-by-AI/live-weights): edit the weights of a model while it is running.
 - [weight-shapes](https://github.com/Aero-by-AI/weight-shapes): see the weights of a model as shapes.
@@ -200,4 +200,4 @@ Send more than 0.01 USDT: smaller amounts may not be credited.
 
 ## License
 
-[MIT](LICENSE). Copyright (C) 2026 Aero-by-AI.
+[MIT](LICENSE). Copyright (C) 2026 Josué Iñaki Pico (Aero-by-AI).
